@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/mcpb/main/schemas/mcpb-manifest-v0.4.schema.json",
+  "manifest_version": "0.4",
+  "name": "tandem",
+  "display_name": "Tandem",
+  "version": "0.3.1",
+  "description": "Lets Claude operate your Windows apps through Tandem, which asks you before anything risky.",
+  "author": { "name": "Ajmal Hussain" },
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.cjs",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/server/index.cjs"] }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["win32"] }
+}

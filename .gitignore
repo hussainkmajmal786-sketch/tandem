@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+native/bin/
+native/ref
+.env*
+*.pem
+*.key
+settings.json

@@ -1,0 +1,30 @@
+name: windows
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run selftest
+      - name: Install WhatsApp and Outlook from the Microsoft Store
+        run: foreach ($id in '9NKSQGP7F2NH', '9NRX63209R7B') { winget install --id $id --source msstore --silent --accept-package-agreements --accept-source-agreements | Select-Object -Last 1 }; exit 0
+        timeout-minutes: 4
+        continue-on-error: true
+      - run: npm run apptest
+        if: ${{ !cancelled() }}
+      - run: npm run voicetest
+        if: ${{ !cancelled() }}
+      - run: npm run build && npx electron-builder --win zip
+        if: ${{ !cancelled() }}
+      - run: npm run packagetest
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        with: { name: Tandem-windows, path: release/*.zip, retention-days: 14, compression-level: 0 }

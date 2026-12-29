@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+<title>Tandem</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="bar">
+  <form id="ask">
+    <svg class="mark" viewBox="0 0 32 24" aria-hidden="true"><circle cx="11" cy="12" r="9"/><circle cx="21" cy="12" r="9"/></svg>
+    <input id="task" autocomplete="off" spellcheck="false" aria-label="What should I do?" placeholder="What should I do?">
+    <button type="button" id="speak">Speak</button>
+    <button type="submit" id="go" class="primary">Start</button>
+    <button type="button" id="gear" class="quiet">Settings</button>
+  </form>
+  <header id="run" hidden>
+    <svg class="mark" viewBox="0 0 32 24" aria-hidden="true"><circle cx="11" cy="12" r="9"/><circle cx="21" cy="12" r="9"/></svg>
+    <p id="running"></p>
+    <output id="cost" title="Spent on this task, and your cap"></output>
+    <button type="button" id="change">Change</button>
+    <button type="button" id="stop">Stop <kbd>Esc</kbd></button>
+  </header>
+  <p id="note" role="status" hidden></p>
+  <ol id="steps" hidden></ol>
+  <section id="panel" aria-live="polite" hidden></section>
+</main>
+<script src="ui.js"></script>
+</body>
+</html>

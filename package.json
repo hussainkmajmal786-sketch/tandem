@@ -1,0 +1,86 @@
+{
+  "name": "tandem",
+  "version": "0.3.1",
+  "description": "A Windows assistant that operates your apps, asks before anything risky, and shows proof when it is done.",
+  "author": "Ajmal Hussain",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build:host": "node scripts/build-host.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "npm run build:host && npm run build && electron .",
+    "demo": "npm run build && electron . --demo",
+    "selftest": "npm run build:host && tsx scripts/selftest.ts",
+    "package": "npm run build:host && npm run build && electron-builder --win",
+    "apptest": "npm run build:host && tsx scripts/apptest.ts",
+    "voicetest": "tsx scripts/voicetest.ts",
+    "packagetest": "tsx scripts/packagetest.ts"
+  },
+  "dependencies": {
+    "sherpa-onnx-node": "^2.0.4"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  },
+  "build": {
+    "appId": "app.tandem.desktop",
+    "productName": "Tandem",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/*.mcpb",
+      "!dist/extension/**",
+      "package.json"
+    ],
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.Tandem.txt"
+      },
+      {
+        "from": "dist/THIRD-PARTY-NOTICES.txt",
+        "to": "THIRD-PARTY-NOTICES.txt"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "native/bin/TandemHost.exe",
+        "to": "TandemHost.exe"
+      },
+      {
+        "from": "dist/tandem.mcpb",
+        "to": "tandem.mcpb"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-*/**"
+    ]
+  }
+}
