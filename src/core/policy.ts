@@ -1,4 +1,4 @@
-import type { Effect, Screen, ScreenElement } from './types';
+import type { Effect, Rect, Screen, ScreenElement } from './types';
 
 export type Action =
   | { kind: 'click'; element: ScreenElement | null; what: string; effect: Effect }
@@ -16,16 +16,45 @@ const allow: Verdict = { decision: 'allow' };
 const ask = (reason: string, remember?: string): Verdict => ({ decision: 'ask', reason, remember });
 const refuse = (reason: string): Verdict => ({ decision: 'refuse', reason });
 
+const SENDS = 'This sends something.';
+const PUBLISHES = 'This makes something visible to others.';
+const PAYS = 'This may spend money.';
+const DELETES = 'This may delete something for good.';
+
 /** Checked against control names. Whole words, so "Sender" and "Paypal logo" do not match. */
 const RISKY: [RegExp, string][] = [
-  [/\b(send|submit|reply all|forward now)\b/i, 'This sends something.'],
-  [/\b(post|publish|tweet|share|go live|make public)\b/i, 'This makes something visible to others.'],
-  [/\b(pay|buy|purchase|checkout|check out|place order|order now|subscribe|donate|transfer|withdraw|book now)\b/i, 'This may spend money.'],
-  [/\b(delete|remove|erase|discard|empty recycle bin|empty trash|format|reset|wipe|uninstall|don['’]t save|overwrite|replace the file)\b/i, 'This may delete something for good.'],
+  [/\b(send|submit|reply all|forward now|senden|envoyer|enviar|invia|verstuur)\b/iu, SENDS],
+  [/\b(post|publish|tweet|share|go live|make public|publier|publicar|veröffentlichen|pubblica)\b/iu, PUBLISHES],
+  [/\b(pay|buy|purchase|checkout|check out|place (your )?order|order now|subscribe|donate|transfer|withdraw|book now|make (a )?payment|confirm (and )?(pay|payment|order|purchase|booking)|complete (your )?(order|purchase|payment|booking)|recharge now|top up now|bezahlen|payer|pagar|paga|acheter|comprar|kaufen|acquista)\b/iu, PAYS],
+  [/\b(delete|remove|erase|discard|empty recycle bin|empty (the )?(bin|trash|folder)|move to (the )?(bin|trash)|permanently|format|reset|wipe|uninstall|don['’]t save|overwrite|replace the file|löschen|supprimer|eliminar|elimina|verwijderen|excluir)\b/iu, DELETES],
   [/\b((voice|video|audio|start|new|group) call|call)\b/i, 'This calls someone.'],
   [/\b(clear chat|block|leave group|exit group|report)\b/i, 'This may be hard to undo.'],
   [/\b(install|run anyway|allow access|grant|authori[sz]e|i agree|accept and|sign document|merge)\b/i, 'This gives permission or changes your system.'],
 ];
+
+/**
+ * The same, in Hindi, Malayalam and Tamil. \b does not work in these scripts, so these are matched as parts of the name,
+ * and kept to the forms of the verb that ask for the action: "भेजें" (send), not "भेजे गए" (sent).
+ */
+const RISKY_WORDS: [string[], string][] = [
+  [['भेजें', 'भेजिए', 'भेजो', 'सबमिट करें', 'जमा करें', 'അയയ്ക്കുക', 'അയക്കുക', 'സമർപ്പിക്കുക', 'அனுப்பு', 'சமர்ப்பி'], SENDS],
+  [['पोस्ट करें', 'शेयर करें', 'साझा करें', 'പോസ്റ്റ് ചെയ്യുക', 'പങ്കിടുക', 'பகிர்'], PUBLISHES],
+  [['भुगतान करें', 'खरीदें', 'ऑर्डर करें', 'ऑर्डर दें', 'പണമടയ്ക്കുക', 'പണം അടയ്ക്കുക', 'വാങ്ങുക', 'ഓർഡർ ചെയ്യുക', 'பணம் செலுத்து', 'வாங்கு'], PAYS],
+  [['हटाएं', 'हटाएँ', 'मिटाएं', 'डिलीट करें', 'ഇല്ലാതാക്കുക', 'ഇല്ലാതാക്കണോ', 'നീക്കം ചെയ്യുക', 'நீக்கு'], DELETES],
+];
+
+/** Apps put invisible marks inside names, such as the joiner in Malayalam "അയയ്‌ക്കുക" or Gmail's direction marks around "(Ctrl-Enter)". */
+const plain = (s: string) => s.normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+
+/** Buttons that only say yes. What they agree to is written around them. */
+const CONFIRM = /^(yes|ok|okay|confirm|continue|proceed|sure|i['’]?m sure|go ahead|do it|ja|oui|s[ií]|bestätigen|confirmer|confirmar)\b/iu;
+const CONFIRM_WORDS = new Set(['हाँ', 'हां', 'ठीक है', 'पुष्टि करें', 'അതെ', 'ശരി', 'സ്ഥിരീകരിക്കുക', 'ஆம்', 'சரி', 'உறுதிப்படுத்து']);
+const DIALOG = /^(dialog|alert|alertdialog|window)$/i;
+/** Controls that act. Their names are choices, not the question, so "Don't save" next to "Yes" does not count. */
+const ACTS = /^(button|splitbutton|menuitem|link|hyperlink|checkbox|radiobutton|tab|tabitem|listitem|edit|combobox)$/i;
+const inside = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+/** A separate small window, such as Windows' own "Delete File" box. */
+const isSmall = (s: Screen) => !s.truncated && s.elements.length <= 15;
 
 const EFFECT_REASON: Record<Exclude<Effect, 'none'>, string> = {
   sends: 'This sends something.',
@@ -59,7 +88,26 @@ export function normalizeKeys(keys: string): string {
 }
 
 function byName(name: string): Verdict | null {
-  for (const [pattern, reason] of RISKY) if (pattern.test(name)) return ask(reason);
+  const text = plain(name);
+  for (const [pattern, reason] of RISKY) if (pattern.test(text)) return ask(reason);
+  for (const [words, reason] of RISKY_WORDS) if (words.some((w) => text.includes(w))) return ask(reason);
+  return null;
+}
+
+/** A plain "Yes" or "OK" takes its risk from the question it answers: the dialog's title and text, or a small window's. */
+function confirming(screen: Screen, button: ScreenElement | null): Verdict | null {
+  if (!button) return null;
+  const name = plain(button.name).trim().replace(/[.!]$/, '');
+  if (!CONFIRM.test(name) && !CONFIRM_WORDS.has(name)) return null;
+  const others = screen.elements.filter((e) => e.id !== button.id);
+  const dialogs = others.filter((e) => DIALOG.test(e.role) && inside(button.rect, e.rect));
+  const question = dialogs.length
+    ? [...dialogs.map((d) => d.name), ...others.filter((e) => !ACTS.test(e.role) && !DIALOG.test(e.role) && dialogs.some((d) => inside(e.rect, d.rect))).map((e) => e.name)]
+    : isSmall(screen) ? [screen.window?.title ?? '', ...others.filter((e) => !ACTS.test(e.role)).map((e) => e.name)] : [];
+  for (const text of question) {
+    const v = byName(text);
+    if (v?.decision === 'ask') return ask(`${v.reason} It answers: "${text.length > 80 ? `${text.slice(0, 80)}…` : text}"`);
+  }
   return null;
 }
 
@@ -81,7 +129,7 @@ function enterVerdict(screen: Screen, focused: ScreenElement | null, typed?: str
     if (/ - File Explorer$/.test(screen.window!.title)) return allow; // Naming a file or folder.
     return ask('Pressing Enter in this field could start something.');
   }
-  if (/button|menuitem|link/i.test(focused.role)) return byName(focused.name) ?? allow;
+  if (/button|menuitem|link/i.test(focused.role)) return byName(focused.name) ?? confirming(screen, focused) ?? allow;
   if (!EDITABLE.test(focused.role)) return allow;
   if (/^(olk|outlook)$/i.test(app) && /message body|^page \d+ content/i.test(focused.name)) return allow; // Starts a new line.
   if (LOOKUP.test(focused.name) && (!MESSAGE.test(focused.name) || /^search\b/i.test(focused.name))) return allow;
@@ -109,7 +157,7 @@ export function judge(action: Action, screen: Screen, task: string): Verdict {
   }
 
   if (action.kind === 'click') {
-    const risky = byName(action.element?.name ?? '') ?? byName(action.what) ?? byEffect(action.effect);
+    const risky = byName(action.element?.name ?? '') ?? byName(action.what) ?? byEffect(action.effect) ?? confirming(screen, action.element);
     if (risky) return risky;
     if (!action.element?.name) {
       return ask('Windows gives no name for this spot, so I cannot check what it is.', `unnamed:${app}`);
@@ -146,6 +194,6 @@ export function judge(action: Action, screen: Screen, task: string): Verdict {
     if (!action.element || !EDITABLE.test(action.element.role)) return ask('This may delete the selected item.');
   }
   if (/(^|\+)enter$/.test(keys)) return enterVerdict(screen, action.element);
-  if (keys === 'space' && action.element) return byName(/button/i.test(action.element.role) ? action.element.name : '') ?? allow;
+  if (keys === 'space' && action.element) return /button/i.test(action.element.role) ? byName(action.element.name) ?? confirming(screen, action.element) ?? allow : allow;
   return allow;
 }

@@ -12,6 +12,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "eval": "tsx scripts/eval-gate.ts",
     "start": "npm run build:host && npm run build && electron .",
     "demo": "npm run build && electron . --demo",
     "selftest": "npm run build:host && tsx scripts/selftest.ts",
